@@ -1,0 +1,81 @@
+name: Deploy TruSSINet to GKE
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:  # Manual trigger
+
+env:
+  PROJECT_ID: project-pallavi-tarke
+  GKE_CLUSTER: indy-test
+  GKE_ZONE: asia-south1-a
+  NAMESPACE: trussinet
+
+jobs:
+  deploy:
+    name: Deploy to GKE
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+
+    - name: Set up Cloud SDK
+      uses: google-github-actions/setup-gcloud@v1
+      with:
+        service_account_key: ${{ secrets.GCP_SA_KEY }}
+        project_id: ${{ env.PROJECT_ID }}
+
+    - name: Configure Docker for GCR
+      run: |
+        gcloud auth configure-docker
+
+    - name: Get GKE credentials
+      run: |
+        gcloud container clusters get-credentials ${{ env.GKE_CLUSTER }} \
+          --zone ${{ env.GKE_ZONE }} \
+          --project ${{ env.PROJECT_ID }}
+
+    - name: Build Docker images
+      run: |
+        docker build -t gcr.io/${{ env.PROJECT_ID }}/issuer-agent:${{ github.sha }} \
+          -t gcr.io/${{ env.PROJECT_ID }}/issuer-agent:latest \
+          agents/aca-py/issuer/
+
+        docker build -t gcr.io/${{ env.PROJECT_ID }}/holder-agent:${{ github.sha }} \
+          -t gcr.io/${{ env.PROJECT_ID }}/holder-agent:latest \
+          agents/aca-py/holder/
+
+        docker build -t gcr.io/${{ env.PROJECT_ID }}/verifier-agent:${{ github.sha }} \
+          -t gcr.io/${{ env.PROJECT_ID }}/verifier-agent:latest \
+          agents/aca-py/verifier/
+
+    - name: Push Docker images to GCR
+      run: |
+        docker push gcr.io/${{ env.PROJECT_ID }}/issuer-agent:${{ github.sha }}
+        docker push gcr.io/${{ env.PROJECT_ID }}/issuer-agent:latest
+
+        docker push gcr.io/${{ env.PROJECT_ID }}/holder-agent:${{ github.sha }}
+        docker push gcr.io/${{ env.PROJECT_ID }}/holder-agent:latest
+
+        docker push gcr.io/${{ env.PROJECT_ID }}/verifier-agent:${{ github.sha }}
+        docker push gcr.io/${{ env.PROJECT_ID }}/verifier-agent:latest
+
+    - name: Deploy to GKE
+      run: |
+        chmod +x deploy-all.sh
+        ./deploy-all.sh up
+
+    - name: Verify deployment
+      run: |
+        kubectl get pods -n ${{ env.NAMESPACE }}
+        kubectl get svc -n ${{ env.NAMESPACE }}
+        kubectl get ingress -n ${{ env.NAMESPACE }}
+
+    - name: Run health checks
+      run: |
+        sleep 60  # Wait for services to be ready
+        curl -k -s https://issuer.truscholar.io/status | grep "version"
+        curl -k -s https://holder.truscholar.io/status | grep "version"
+        curl -k -s https://verifier.truscholar.io/status | grep "version"

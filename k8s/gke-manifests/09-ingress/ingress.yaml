@@ -1,0 +1,79 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: trussinet-ingress
+  namespace: trussinet
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+spec:
+  ingressClassName: nginx
+  tls:
+  - hosts:
+    - issuer.truscholar.io
+    - holder.truscholar.io
+    - verifier.truscholar.io
+    - pgadmin.truscholar.io
+    - explorer.truscholar.io
+    secretName: truscholar-tls
+  rules:
+  # Issuer Agent
+  - host: issuer.truscholar.io
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: issuer-agent
+            port:
+              number: 8031
+
+  # Holder Agent
+  - host: holder.truscholar.io
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: holder-agent
+            port:
+              number: 8041
+
+  # Verifier Agent
+  - host: verifier.truscholar.io
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: verifier-agent
+            port:
+              number: 8051
+
+  # pgAdmin
+  - host: pgadmin.truscholar.io
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: pgadmin
+            port:
+              number: 80
+
+  # Ledger Explorer
+  - host: explorer.truscholar.io
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: ledger-explorer
+            port:
+              number: 9000

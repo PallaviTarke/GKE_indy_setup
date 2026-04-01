@@ -1,0 +1,75 @@
+# =============================================================================
+# Ledger Explorer — VON Network Browser
+# Provides web UI to browse the Hyperledger Indy ledger
+# =============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ledger-explorer
+  namespace: trussinet
+  labels:
+    app: ledger-explorer
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ledger-explorer
+  template:
+    metadata:
+      labels:
+        app: ledger-explorer
+    spec:
+      restartPolicy: Always
+
+      volumes:
+        - name: genesis-files
+          configMap:
+            name: genesis-files
+
+      containers:
+        - name: ledger-explorer
+          image: gcr.io/project-pallavi-tarke/von-network-explorer:latest
+          imagePullPolicy: Always
+
+          command:
+            - /bin/bash
+            - -c
+            - |
+              GENESIS_FILE=/home/indy/genesis.txn \
+              PORT=9000 \
+              REGISTER_NEW_DIDS=True \
+              LEDGER_INSTANCE_NAME=TruSSINet \
+              python -m server.server
+
+          env:
+            - name: PORT
+              value: "9000"
+            - name: REGISTER_NEW_DIDS
+              value: "True"
+            - name: LEDGER_INSTANCE_NAME
+              value: "TruSSINet"
+
+          ports:
+            - containerPort: 9000
+              name: web
+
+          volumeMounts:
+            - name: genesis-files
+              mountPath: /home/indy/genesis.txn
+              subPath: pool_transactions_genesis
+              readOnly: true
+
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 9000
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            failureThreshold: 3
+
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 9000
+            initialDelaySeconds: 30
+            periodSeconds: 20
